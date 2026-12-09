@@ -233,9 +233,10 @@
     await wait(550);
     mode = next;
     field.value = '';
-    field.type = next === 'email' ? 'email' : 'text';
+    field.type = next === 'email' ? 'tel' : 'text';
+    field.setAttribute('autocomplete', next === 'email' ? 'tel' : 'off');
     field.placeholder = placeholder || '';
-    field.setAttribute('aria-label', next === 'email' ? 'Email' : 'Password');
+    field.setAttribute('aria-label', next === 'email' ? 'Phone number' : 'Password');
     pwGroup.classList.toggle('on', next === 'password');
     emailGroup.classList.toggle('on', next === 'email');
     ui.classList.remove('swapping');
@@ -245,7 +246,8 @@
   async function trySubmit() {
     var v = field.value.trim();
     if (busy) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { focusField(); return; }
+    var digits = v.replace(/\D/g, '');
+    if (!/^[+()\d\s.\-]+$/.test(v) || digits.length < 10 || digits.length > 15) { focusField(); return; }
     busy = true;
     var ok = false;
     if (FORM_ENDPOINT) {
@@ -253,7 +255,7 @@
         var res = await fetch(FORM_ENDPOINT, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ email: v })
+          body: JSON.stringify({ phone: v })
         });
         var json = await res.json();
         ok = !!json.ok;
@@ -284,7 +286,7 @@
   }
 
   document.getElementById('enter').addEventListener('click', tryPassword);
-  document.getElementById('request').addEventListener('click', function () { setMode('email', 'ENTER EMAIL'); });
+  document.getElementById('request').addEventListener('click', function () { setMode('email', 'ENTER NUMBER'); });
   document.getElementById('submit').addEventListener('click', trySubmit);
   field.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
