@@ -6,6 +6,7 @@
 <title>calma,</title>
 <link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="favicon-180.png">
+<link rel="preload" as="image" href="mandible.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Open Sans at its condensed width (75) and Light weight (300).
@@ -70,6 +71,15 @@
   }
   .field::placeholder { color: rgba(255,255,255,.3); opacity: 1; }
 
+  /* drawn caret: stands in for the real one until the field is tapped */
+  .fakecaret {
+    position: absolute; left: calc(var(--u) * -204); top: calc(var(--u) * -3);
+    width: max(1px, calc(var(--u) * 3)); height: calc(var(--u) * 44);
+    background: #fff; pointer-events: none; display: none;
+  }
+  .fakecaret.on { display: block; animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
   .group {
     position: absolute; left: 0; top: 0;
     opacity: 0; visibility: hidden; pointer-events: none;
@@ -97,12 +107,14 @@
   /* white screens appear and disappear instantly */
   .white {
     position: fixed; inset: 0; background: #fff; color: #000;
-    display: none; align-items: center; justify-content: center; z-index: 10;
+    display: none; place-items: center; z-index: 10;
   }
-  .white.on { display: flex; }
-  .white p { margin: 0; font-size: calc(var(--u) * 46); text-align: center; padding: 0 5vw; }
+  .white.on { display: grid; }
+  .white > * { grid-area: 1 / 1; }
+  .white p { margin: 0; font-size: calc(var(--u) * 46); text-align: center; padding: 0 5vw; transition: opacity .9s var(--ease); }
+  .white p.out { opacity: 0; }
   .white img { display: block; width: calc(var(--u) * 460); max-width: 80vw; height: auto; opacity: 0; transition: opacity 1.6s var(--ease); }
-  .white.on img.show { opacity: 1; }
+  .white img.show { opacity: 1; }
 
   @media (prefers-reduced-motion: reduce) {
     .logo img { animation-duration: .01s; transform: none; }
@@ -121,6 +133,7 @@
   <div class="ui" id="ui">
     <input class="field" id="field" type="text" autocomplete="off" autocapitalize="none"
            spellcheck="false" aria-label="Password" tabindex="-1">
+    <div class="fakecaret" id="fakecaret" aria-hidden="true"></div>
 
     <div class="group on" id="pwGroup">
       <button class="btn top" id="enter" type="button">ENTER PASSWORD</button>
@@ -133,7 +146,7 @@
 </main>
 
 <div class="white" id="wrong" aria-live="assertive"><p>THAT’S NOT THE PASSWORD</p></div>
-<div class="white" id="correct"><img id="jaw" src="mandible.png" alt=""></div>
+<div class="white" id="correct" aria-live="assertive"><p id="clever">CLEVER</p><img id="jaw" src="mandible.png" alt=""></div>
 
 <script>
 (function () {
@@ -149,11 +162,29 @@
   var wrong = document.getElementById('wrong');
   var correct = document.getElementById('correct');
   var jaw = document.getElementById('jaw');
+  var clever = document.getElementById('clever');
+
+  /* timings for the correct-password sequence (milliseconds) */
+  var CLEVER_HOLD = 1800;   // CLEVER stays on the white screen
+  var CLEVER_FADE = 900;    // CLEVER fades out
+  var JAW_FADE = 1600;      // mandible fades in
+  var JAW_HOLD = 2400;      // mandible hangs after it has fully faded in
   var mode = 'password';
   var busy = false;
 
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-  function focusField() { field.focus({ preventScroll: true }); }
+  /* on phones and tablets, wait for a tap so the keyboard doesn't cover the buttons */
+  var isTouch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  function focusField() { if (isTouch) return; field.focus({ preventScroll: true }); }
+
+  /* the drawn caret shows while the field is empty and not focused (hidden once tapped, so the real one takes over) */
+  var fakeCaret = document.getElementById('fakecaret');
+  function syncCaret() {
+    var show = body.dataset.state === 'form' && mode !== 'thanks' &&
+               document.activeElement !== field && !field.value;
+    fakeCaret.classList.toggle('on', show);
+  }
+  setInterval(syncCaret, 100);
 
   /* logo click: logo fades, line grows, field + buttons fade in */
   logo.addEventListener('click', function () {
@@ -170,8 +201,21 @@
     busy = true;
     if (v.toLowerCase() === PASSWORD) {
       correct.classList.add('on');
-      void jaw.offsetWidth;
-      jaw.classList.add('show');
+      wait(CLEVER_HOLD).then(function () {
+        clever.classList.add('out');
+        return wait(CLEVER_FADE);
+      }).then(function () {
+        jaw.classList.add('show');
+        return wait(JAW_FADE + JAW_HOLD);
+      }).then(function () {
+        /* white screen leaves instantly, back to the form */
+        correct.classList.remove('on');
+        clever.classList.remove('out');
+        jaw.classList.remove('show');
+        field.value = '';
+        busy = false;
+        focusField();
+      });
       return;
     }
     wrong.classList.add('on');
