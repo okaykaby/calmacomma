@@ -151,7 +151,7 @@
 <script>
 (function () {
   var PASSWORD = 'mandible';          // case-insensitive
-  var FORM_ENDPOINT = '';             // e.g. a Formspree URL; leave empty until you pick one
+  var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxc5jVTryKsjKyCGaO5W1QBrdWn-c4Bd6aepLWLC3g7zF7_aCaGW7PHEEaO97UTmBgRVQ/exec'; // paste your Google Apps Script web app URL (ends in /exec) between the quotes
 
   var body = document.body;
   var logo = document.getElementById('logo');
@@ -247,14 +247,23 @@
     if (busy) return;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { focusField(); return; }
     busy = true;
+    var ok = false;
     if (FORM_ENDPOINT) {
       try {
-        await fetch(FORM_ENDPOINT, {
-          method: 'POST', mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
+        var res = await fetch(FORM_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ email: v })
         });
-      } catch (e) {}
+        var json = await res.json();
+        ok = !!json.ok;
+      } catch (e) { ok = false; }
+    }
+    if (!ok) {
+      /* nothing was saved: don't pretend it was */
+      await setMode('email', 'TRY AGAIN');
+      busy = false;
+      return;
     }
     field.readOnly = true;
     await setMode('thanks', 'THANK YOU');
